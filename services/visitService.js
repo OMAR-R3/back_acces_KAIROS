@@ -421,3 +421,29 @@ export const deleteVisit = async (id) => {
     if (error) throw new Error(error.message);
     return { message: "Visita eliminada correctamente" };
 };
+
+export const cancelVisitByVisitante = async (id, visitante_id) => {
+    const visitaId = Number(id);
+    if (!Number.isInteger(visitaId) || visitaId <= 0) {
+        const err = new Error("Visita inválida"); err.status = 400; throw err;
+    }
+    const { data: visit, error: fetchError } = await getSupabaseClient()
+        .from("Visitas").select("id, estado, visitante_id").eq("id", visitaId).maybeSingle();
+    if (fetchError) throw new Error(fetchError.message);
+    if (!visit || Number(visit.visitante_id) !== Number(visitante_id)) {
+        const err = new Error("Visita no encontrada"); err.status = 404; throw err;
+    }
+    if (visit.estado === "cancelada") return { id: visit.id, estado: "cancelada" };
+    if (visit.estado !== "pendiente") {
+        const err = new Error("Solo se puede cancelar una visita pendiente"); err.status = 409; throw err;
+    }
+    const { data: updated, error: updateError } = await getSupabaseClient()
+        .from("Visitas").update({ estado: "cancelada" })
+        .eq("id", visitaId).eq("visitante_id", visitante_id).eq("estado", "pendiente")
+        .select("id").maybeSingle();
+    if (updateError) throw new Error(updateError.message);
+    if (!updated) {
+        const err = new Error("El estado de la visita cambió. Consulta la visita e intenta nuevamente"); err.status = 409; throw err;
+    }
+    return { id: updated.id, estado: "cancelada" };
+};
